@@ -1,12 +1,44 @@
+from pathlib import Path
 from dotenv import load_dotenv
 from google import genai
 
-load_dotenv()  # Loads variables from .env into the environment
+BASE_DIR = Path(__file__).resolve().parent
 
-client = genai.Client()  # Automatically picks up GEMINI_API_KEY
+load_dotenv(BASE_DIR / ".env")
+client = genai.Client(http_options={"api_version": "v1beta"})
 
-response = client.models.generate_content(
-    model="gemma-4-31b-it",
-    contents="Explain how AI works in a few words",
+# 1. Read your local SKILL.md
+skill_path = BASE_DIR / ".agent" / "skills" / "thesis-methodology-audit" / "SKILL.md"
+skill_content = skill_path.read_text(encoding="utf-8")
+
+# 2. Upload the thesis PDF
+thesis_path = BASE_DIR / "sample_undergrad_thesis.pdf"
+thesis_file = client.files.upload(file=str(thesis_path))
+
+# 3. Call the Interactions API with "target" instead of "path"
+interaction = client.interactions.create(
+    agent="antigravity-preview-09-2026",
+    input=[
+        {
+            "type": "document",
+            "uri": thesis_file.uri,
+            "mime_type": thesis_file.mime_type,
+        },
+        {
+            "type": "text",
+            "text": "Audit the research methodology of this undergraduate thesis.",
+        },
+    ],
+    environment={
+        "type": "remote",
+        "sources": [
+            {
+                "type": "inline",
+                "target": ".agent/skills/thesis-methodology-audit/SKILL.md",
+                "content": skill_content,
+            }
+        ],
+    },
 )
-print(response.text)
+
+print(interaction.output_text)
